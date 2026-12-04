@@ -27,7 +27,7 @@
 
 `client::exact_in` 从 `[(Dex, Instruction)]` 提取每跳的程序和账户。钱包签署的路由参数指定首跳输入量和末跳最低到账。链上根据这些参数和实际余额变化构造各跳 CPI 的指令数据。完整组装示例见 [Market::route](programs/solana-dex-router/tests/routes.rs)。
 
-链上账户顺序为钱包 signer、路径上的 N+1 个可写 token account，随后是每跳的 DEX 可执行程序和该 swap 的原生账户列表。`Hop.account_count` 仅计原生账户，保留重复项、可选账户占位符、tick arrays 或 bin arrays。Raydium CLMM 的本地构造器使用已通过池回放验证的 Memo v3。客户端也会将参考项目在该位置传入的 Memo v4 转为 v3。合约默认启用 Anchor 的 `solana-v4` feature。Rust 客户端依赖本 crate 时可加上 `features = ["no-entrypoint"]`。
+链上账户顺序为钱包 signer、路径上的 N+1 个可写 token account，随后是每跳的 DEX 可执行程序和该 swap 的原生账户列表。`Hop.account_count` 仅计原生账户，保留重复项、可选账户占位符、tick arrays 或 bin arrays。Raydium CLMM 的本地构造器与 `solana-dex-utils` 均传入 Memo v3，路由客户端按原样复制各跳的账户列表。合约默认启用 Anchor 的 `solana-v4` feature。Rust 客户端依赖本 crate 时可加上 `features = ["no-entrypoint"]`。
 
 链上使用本地构造器指定的 DEX 程序、swap 指令和账户权限。路由把本跳的签名者和用户代币账户绑定到钱包及路径，并按 CPI 前后的余额差检查实际扣款和净到账。池与金库、池内 mint、oracle 以及交易用到的 tick 或 bin 是否匹配，由对应的 DEX 在执行 swap 时校验。任一层拒绝交易，之前各跳的状态变更一起回滚。
 

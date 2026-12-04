@@ -42,17 +42,7 @@ pub fn exact_in(
             account_count,
         });
         accounts.push(AccountMeta::new_readonly(ix.program_id, false));
-        let start = accounts.len();
         accounts.extend_from_slice(&ix.accounts);
-        // solana-dex-utils supplies Memo v4. The deployed CLMM SwapSingleV2
-        // accepts Memo v3 in this fixed slot.
-        if *dex == Dex::RaydiumClmm
-            && ix.accounts.get(10).is_some_and(|memo| {
-                memo.pubkey == pubkey!("Memo4c2pN8afCj432Lb7RMVKi9PbQnnW7ewFFaV3oAH")
-            })
-        {
-            accounts[start + 10] = AccountMeta::new_readonly(anchor_spl::memo::ID, false);
-        }
     }
     Ok(Instruction {
         program_id: crate::ID,
@@ -71,25 +61,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn adapts_reference_clmm_memo_account() {
+    fn forwards_clmm_accounts_with_memo_v3() {
         let mut native = Instruction {
-            program_id: pubkey!("CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK"),
-            accounts: vec![AccountMeta::new_readonly(Pubkey::new_unique(), false); 14],
+            program_id: crate::native::raydium::CLMM,
+            accounts: (0..14)
+                .map(|_| AccountMeta::new(Pubkey::new_unique(), false))
+                .collect(),
             data: vec![],
         };
-        native.accounts[10].pubkey = pubkey!("Memo4c2pN8afCj432Lb7RMVKi9PbQnnW7ewFFaV3oAH");
+        native.accounts[10] = AccountMeta::new_readonly(anchor_spl::memo::ID, false);
+        let hops = [(Dex::RaydiumClmm, native)];
         let path = [Pubkey::new_unique(), Pubkey::new_unique()];
-        let ix = exact_in(
-            Pubkey::new_unique(),
-            &path,
-            &[(Dex::RaydiumClmm, native)],
-            1,
-            1,
-        )
-        .unwrap();
+        let ix = exact_in(Pubkey::new_unique(), &path, &hops, 1, 1).unwrap();
+        // The wallet, path and DEX program precede the native account list.
         assert_eq!(
-            ix.accounts[4 + 10],
-            AccountMeta::new_readonly(anchor_spl::memo::ID, false)
+            &ix.accounts[path.len() + 2..],
+            hops[0].1.accounts.as_slice()
         );
     }
 
