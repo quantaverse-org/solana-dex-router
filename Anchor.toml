@@ -6,7 +6,7 @@ solana_dex_router = "DEr9QPu6U9CBbb1CezWr75fZhepqBbJLwK6SUh5wyb3z"
 
 [provider]
 cluster = "localnet"
-wallet = "~/.config/solana/id.json"
+wallet = "deployer.json"
 
 [scripts]
 test = "cargo test --workspace"
