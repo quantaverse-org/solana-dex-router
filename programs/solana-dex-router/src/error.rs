@@ -12,4 +12,6 @@ pub enum RouterError {
     InputLimit,
     #[msg("Net output is zero or below the minimum")]
     OutputLimit,
+    #[msg("Current slot exceeds the route's expired_slot")]
+    RouteExpired,
 }

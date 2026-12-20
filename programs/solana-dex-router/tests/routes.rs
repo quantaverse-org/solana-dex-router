@@ -21,6 +21,7 @@ const TOKEN: Pubkey = anchor_spl::token::ID;
 const USDC: Pubkey = pubkey!("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
 const WSOL: Pubkey = pubkey!("So11111111111111111111111111111111111111112");
 const PAIR: Pubkey = pubkey!("EtAdVRLFH22rjWh3mcUasKFF27WtHhsaCvK27tPFFWig");
+const EXPIRED_SLOT: u64 = 100;
 
 fn ro(key: Pubkey) -> AccountMeta {
     AccountMeta::new_readonly(key, false)
@@ -142,6 +143,7 @@ impl Market {
             token_account(&mut vm, payer.pubkey(), WSOL, 5_000_000),
             token_account(&mut vm, payer.pubkey(), mint, 1_000_000_000),
         ];
+        vm.warp_to_slot(EXPIRED_SLOT - 1);
         Self {
             vm,
             payer,
@@ -202,7 +204,7 @@ impl Market {
             dlmm.swap2(amount_in, min_out, [bin0, bin1]),
         );
         let hops = if buy { [ray, dlmm] } else { [dlmm, ray] };
-        client::exact_in(wallet, &path, &hops, amount_in, min_out).unwrap()
+        client::exact_in(wallet, &path, &hops, amount_in, min_out, EXPIRED_SLOT).unwrap()
     }
 
     fn submit(&mut self, ix: Instruction) -> Result<(), Vec<String>> {
@@ -245,6 +247,7 @@ impl Market {
 fn buy_and_sell_spend_exact_input_and_preserve_existing_wsol() {
     for (buy, source, destination, amount_in) in [(true, 0, 2, 100_000), (false, 2, 0, 5_000_000)] {
         let mut m = Market::new();
+        m.vm.warp_to_slot(EXPIRED_SLOT);
         let before = m.balances();
         assert_eq!(before[1], 5_000_000);
         let ix = m.route(buy, amount_in, 1);
@@ -253,6 +256,25 @@ fn buy_and_sell_spend_exact_input_and_preserve_existing_wsol() {
         assert_eq!(before[source] - after[source], amount_in);
         assert_eq!(before[1], after[1]);
         assert!(after[destination] > before[destination]);
+    }
+}
+
+#[test]
+fn route_expires_one_slot_after_deadline_before_invoking_either_dex() {
+    let mut m = Market::new();
+    m.vm.warp_to_slot(EXPIRED_SLOT + 1);
+    let logs = m.submit(m.route(true, 100_000, 1)).unwrap_err();
+    assert!(
+        logs.iter()
+            .any(|line| line.contains("Error Code: RouteExpired.")),
+        "{logs:?}"
+    );
+    for dex in [AMM, DLMM] {
+        let invoke = format!("Program {dex} invoke [");
+        assert!(
+            !logs.iter().any(|line| line.starts_with(&invoke)),
+            "{logs:?}"
+        );
     }
 }
 

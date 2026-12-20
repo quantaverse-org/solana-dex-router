@@ -8,9 +8,10 @@
 //! # use anchor_lang::solana_program::instruction::Instruction;
 //! # use solana_dex_router::{client::*, Dex};
 //! # fn routes(wallet: Pubkey, usdc: Pubkey, wsol: Pubkey, token_a: Pubkey,
-//! #   buy: &[(Dex, Instruction)], sell: &[(Dex, Instruction)]) -> Result<()> {
-//! let buy_ix = exact_in(wallet, &[usdc, wsol, token_a], buy, 10_000_000, 900)?;
-//! let sell_ix = exact_in(wallet, &[token_a, wsol, usdc], sell, 1_100, 10_000_000)?;
+//! #   buy: &[(Dex, Instruction)], sell: &[(Dex, Instruction)], current_slot: u64) -> Result<()> {
+//! let expired_slot = current_slot.saturating_add(10);
+//! let buy_ix = exact_in(wallet, &[usdc, wsol, token_a], buy, 10_000_000, 900, expired_slot)?;
+//! let sell_ix = exact_in(wallet, &[token_a, wsol, usdc], sell, 1_100, 10_000_000, expired_slot)?;
 //! # Ok(()) }
 //! ```
 use crate::{instruction, Dex, Hop, RouterError};
@@ -20,12 +21,14 @@ use anchor_lang::{
     InstructionData,
 };
 
+/// `expired_slot` is the last absolute slot in which the route may execute.
 pub fn exact_in(
     wallet: Pubkey,
     path: &[Pubkey],
     native: &[(Dex, Instruction)],
     amount_in: u64,
     min_out: u64,
+    expired_slot: u64,
 ) -> Result<Instruction> {
     require!(
         amount_in > 0 && !native.is_empty() && path.len() == native.len() + 1,
@@ -51,6 +54,7 @@ pub fn exact_in(
             hops,
             amount_in,
             min_out,
+            expired_slot,
         }
         .data(),
     })
@@ -72,7 +76,7 @@ mod tests {
         native.accounts[10] = AccountMeta::new_readonly(anchor_spl::memo::ID, false);
         let hops = [(Dex::RaydiumClmm, native)];
         let path = [Pubkey::new_unique(), Pubkey::new_unique()];
-        let ix = exact_in(Pubkey::new_unique(), &path, &hops, 1, 1).unwrap();
+        let ix = exact_in(Pubkey::new_unique(), &path, &hops, 1, 1, 100).unwrap();
         // The wallet, path and DEX program precede the native account list.
         assert_eq!(
             &ix.accounts[path.len() + 2..],
@@ -93,7 +97,7 @@ mod tests {
             data: vec![],
         };
         let native = [(Dex::OrcaWhirlpool, sample.clone())];
-        let ix = exact_in(wallet, &path, &native, 5, 6).unwrap();
+        let ix = exact_in(wallet, &path, &native, 5, 6, 100).unwrap();
         assert_eq!(ix.program_id, crate::ID);
         let expected = [
             AccountMeta::new_readonly(wallet, true),
@@ -113,11 +117,12 @@ mod tests {
             instruction::SwapExactIn {
                 hops,
                 amount_in: 5,
-                min_out: 6
+                min_out: 6,
+                expired_slot: 100,
             }
             .data()
         );
-        assert!(exact_in(wallet, &path[..1], &native, 5, 0).is_err());
-        assert!(exact_in(wallet, &path, &native, 0, 0).is_err());
+        assert!(exact_in(wallet, &path[..1], &native, 5, 0, 100).is_err());
+        assert!(exact_in(wallet, &path, &native, 0, 0, 100).is_err());
     }
 }

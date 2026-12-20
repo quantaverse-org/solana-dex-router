@@ -4,7 +4,9 @@
 
 ## 买入与卖出
 
-买入和卖出都调用 `swap_exact_in(hops, amount_in, min_out)`。所有金额均为对应 mint 的最小单位。客户端在 `path` 中按顺序传入钱包的 token account 地址，为每一跳指定池。
+买入和卖出都调用 `swap_exact_in(hops, amount_in, min_out, expired_slot)`。所有金额均为对应 mint 的最小单位。客户端在 `path` 中按顺序传入钱包的 token account 地址，为每一跳指定池。
+
+`expired_slot` 是允许执行的最后一个绝对 slot（`u64`）。例如，客户端通过 RPC 的 `getSlot` 读到 100，希望再保留 10 个 slot，就传入 110。链上在 slot 110 仍可执行，从 111 起会在调用首个 DEX 前返回 `RouteExpired`。旧版客户端需要更新指令编码，补上这个必填参数。
 
 | 路径 | 固定支出 `amount_in` | 最低净到账 `min_out` |
 | --- | --- | --- |

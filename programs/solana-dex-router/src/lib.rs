@@ -19,12 +19,18 @@ pub mod solana_dex_router {
     use super::*;
 
     /// Spend exactly amount_in. Each hop consumes the preceding net credit.
+    /// The route is valid through expired_slot, inclusive.
     pub fn swap_exact_in<'info>(
         ctx: Context<'info, Route<'info>>,
         hops: Vec<Hop>,
         amount_in: u64,
         min_out: u64,
+        expired_slot: u64,
     ) -> Result<()> {
+        require!(
+            Clock::get()?.slot <= expired_slot,
+            RouterError::RouteExpired
+        );
         execute(ctx, &hops, amount_in, min_out)
     }
 }
